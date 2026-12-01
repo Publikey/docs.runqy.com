@@ -118,6 +118,7 @@ the stored value.
 |------|--------|------------|
 | `no_workers` | `when_idle` | Tasks are pending and **no live worker** serves the queue. With `when_idle: true`, also when nothing is pending. |
 | `latency` | `max_latency` | The **oldest pending task** has waited longer than `max_latency` |
+| `estimated_wait` | `max_wait` | A task enqueued now would wait longer than `max_wait`, according to the [wait estimate](wait-estimates.md). With sub-queues, the longest of their estimates counts. Quiet when there is no estimate: no live worker, no run time recorded yet, starved sub-queue. Server v0.4.7 |
 | `pending` | `threshold` | More than `threshold` tasks are pending |
 | `worker_unhealthy` | — | A worker serving the queue reports `healthy: false`: its Python process is down (crashed, being restarted by auto-recovery, or [degraded](../concepts/workers.md#crash-recovery) after repeated crashes). Waits `for: 1m` by default, so a worker stopping or a quick automatic restart does not alert; set `for: 0s` to alert at once. |
 | `autoscale_failure` | — | The [autoscaler](autoscaling.md) failed to provision an instance, is missing a prerequisite, or destroyed an instance that never became ready or lost its worker |
@@ -149,6 +150,20 @@ rules:
   - type: latency
     max_latency: 20m
     resolve_after: 10m   # busier queue: wait longer before calling it resolved
+```
+
+`latency` and `estimated_wait` answer different questions. `latency` looks back: a task has
+already waited too long. `estimated_wait` looks ahead: with the tasks pending and the workers
+there are, a task arriving now will wait too long. The second fires earlier on a backlog that
+builds up, and takes run times into account, but needs workers and a few completed tasks to
+estimate from. Keep `no_workers` next to it.
+
+```yaml
+rules:
+  - type: no_workers
+    for: 5m
+  - type: estimated_wait
+    max_wait: 15m
 ```
 
 !!! info "Paused queues are skipped"
@@ -189,7 +204,7 @@ apply. `disabled: true` on a rule turns that type off; `disabled: true` on the b
 
 ### Watching only some sub-queues
 
-A queue's `no_workers`, `latency` and `pending` rules look at every sub-queue by default. Add
+A queue's `no_workers`, `latency`, `estimated_wait` and `pending` rules look at every sub-queue by default. Add
 `sub_queues` (short names) to count only some of them, for example to leave out an
 [idle-only sub-queue](../concepts/queues.md#idle-only-sub-queues-priority-0) whose backlog is
 expected:

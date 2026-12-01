@@ -249,6 +249,21 @@ runqy task get <queue> <task_id>
 
 Prints the task's state, retry counters, timeout, payload, last error and result.
 
+From server v0.4.7 it also prints the task's [timings](../guides/wait-estimates.md#timings-of-a-task) (enqueue, start and end times, pending, run and total durations, worker, and the attempts when there were several or one failed) and, for a pending task, its position in its sub-queue with the estimated wait.
+
+```text
+State:       pending
+...
+Enqueued:    2026-12-01 10:47:00
+Pending:     5.065s
+  estimated: 3s
+Total:       5.065s
+Position:    3 of 3 in its sub-queue (exact)
+Ahead:       ~7 task(s) across the queues sharing its workers (estimate)
+Est. wait:   ~40s before it starts, ~44s before its result (1 worker(s), 2 slot(s))
+             between ~25s and ~1m10s
+```
+
 ```bash
 runqy task get inference.high 6f1c9c0e-3a54-4c1e-9d0b-2f6d8a4d7b11
 ```

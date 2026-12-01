@@ -293,7 +293,8 @@ print(info.state, info.result)
 ### `enqueue(queue, payload, timeout=300)`
 
 Enqueues one task with `POST /queue/add` and returns a [`TaskInfo`](#taskinfo) holding the task
-id, the queue and the initial state.
+id, the queue, the initial state and, from runqy-python 0.3.2 with server v0.4.7, its
+[`queue_position`](#queueposition).
 
 | Argument | Default | Description |
 |----------|---------|-------------|
@@ -329,6 +330,23 @@ current state at once and does not wait for the task to finish: call it again un
 `completed` or `archived`. `result` is filled only for a queue with `redis_storage: true`; a
 result or payload that is a JSON string is decoded.
 
+From runqy-python 0.3.2 with server v0.4.7, the `TaskInfo` also carries the task's
+[`timings`](#tasktimings) and, while it is pending, its [`queue_position`](#queueposition):
+
+```python
+info = client.get_task(task.task_id)
+
+pos = info.queue_position            # None once the task has started
+if pos and pos.estimated_wait_seconds is not None:
+    print(f"position {pos.position}, about {pos.estimated_wait_seconds:.0f}s to wait")
+
+t = info.timings                     # None with an older server
+if t and t.finished_at:
+    print(f"waited {t.pending_seconds}s, ran {t.run_seconds}s, total {t.total_seconds}s")
+```
+
+Both are explained in [Position, wait and timings](../guides/wait-estimates.md).
+
 ### Module-level functions
 
 Shortcuts that create a client for one call:
@@ -355,6 +373,50 @@ task = enqueue("inference.high", {"msg": "hello"},
 | `result` | any, default `None` | Task result. Set by `get_task` only. |
 | `error` | `str`, default `None` | Last error message. Set by `get_task` only. |
 | `payload` | `dict`, default `None` | Task payload. |
+| `queue_position` | [`QueuePosition`](#queueposition), default `None` | Position and estimated wait while the task is pending. runqy-python 0.3.2. |
+| `timings` | [`TaskTimings`](#tasktimings), default `None` | Recorded times and durations. Set by `get_task` only. runqy-python 0.3.2. |
+
+### `QueuePosition`
+
+Where a pending task stands. Only `position` and `queue_pending` are exact; the `estimated_*`
+fields are `None` when the server cannot estimate, and `reason` says why.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `position` | `int` | Exact rank in the task's sub-queue. `1` is the next one. |
+| `queue_pending` | `int` | Pending tasks in that sub-queue. |
+| `estimated_tasks_ahead` | `int`, default `None` | Estimated tasks picked before this one, in every queue its workers serve. |
+| `estimated_wait_seconds` | `float`, default `None` | Estimated time before a worker picks the task. |
+| `estimated_wait_low_seconds`, `estimated_wait_high_seconds` | `float`, default `None` | Bracket of the wait. |
+| `estimated_run_seconds` | `float`, default `None` | Mean run time of the sub-queue's recent tasks. |
+| `estimated_total_seconds` | `float`, default `None` | Wait plus run. |
+| `estimated_start_at`, `estimated_completion_at` | `str`, default `None` | The same moments, RFC 3339 in UTC. |
+| `workers`, `slots` | `int` | Live workers serving the sub-queue and their total concurrency. |
+| `assumption` | `str`, default `None` | `"scale_up"` when the estimate counts on the machine the autoscaler is bringing up. |
+| `reason` | `str`, default `None` | Why there is no estimate: `"no_workers"`, `"queue_paused"`, `"starved"` or `"no_duration_data"`. |
+
+### `TaskTimings`
+
+Timestamps are RFC 3339 strings in UTC, durations are seconds. A value that was not recorded is
+`None`.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `enqueued_at` | `str` | When the server accepted the task. |
+| `first_started_at` | `str` | When a worker first picked it. |
+| `started_at` | `str` | Start of the latest attempt. |
+| `finished_at` | `str` | When the task completed or failed for good. |
+| `pending_seconds` | `float` | Time spent waiting for a worker, all attempts together. |
+| `run_seconds` | `float` | Time spent running, all attempts together. |
+| `last_run_seconds` | `float` | Run time of the latest attempt that ended. |
+| `total_seconds` | `float` | From `enqueued_at` to `finished_at`, or to now while the task is not finished. |
+| `estimated_wait_seconds` | `float` | Wait estimated when the task was enqueued. |
+| `worker` | `str` | Worker running the task, or that ran its latest attempt. |
+| `attempts` | `list` of `TaskAttempt` | Attempts that ended, oldest first, at most 20. |
+| `attempts_count` | `int` | Number of attempts that ended, including those not kept. |
+
+A `TaskAttempt` has `outcome` (`"completed"`, `"retry"`, `"failed"`, `"pending_timeout"` or
+`"lease_expired"`), `run_seconds`, and when known `started_at`, `worker` and `error`.
 
 ### `BatchResult`
 
@@ -364,6 +426,7 @@ task = enqueue("inference.high", {"msg": "hello"},
 | `failed` | `int` | Number of tasks that could not be enqueued. |
 | `task_ids` | `list` | Ids of the enqueued tasks. |
 | `errors` | `list` | Error messages of the failed ones. |
+| `queue_position` | [`QueuePosition`](#queueposition), default `None` | Position of the **last** task of the batch: its estimated wait is the time before the whole batch has been picked. runqy-python 0.3.2. |
 
 ### Exceptions
 

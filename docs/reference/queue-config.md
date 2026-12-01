@@ -151,6 +151,7 @@ Each entry of `scale_up` and `scale_down` has a `trigger` and the fields that tr
 | `no_workers` | `scale_up` | `sub_queues` (optional) |
 | `queue_depth` | `scale_up` | `threshold` (required, positive), `sub_queues` (optional) |
 | `latency` | `scale_up` | `max_latency` (required, duration), `sub_queues` (optional) |
+| `estimated_wait` | `scale_up` | `max_wait` (required, duration), `sub_queues` (optional). Server v0.4.7 |
 | `schedule` | `scale_up` | `cron` (required, 5 fields), `workers` (required, positive), `duration` (optional) |
 | `idle` | `scale_down` | `timeout` (required, duration), `sub_queues` (optional) |
 | `schedule` | `scale_down` | `cron` (required, 5 fields) |
@@ -183,14 +184,15 @@ Keys of a rule (also used by the global `alerts.rules`):
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `type` | - | Required. `no_workers`, `latency`, `pending`, `worker_unhealthy` or `autoscale_failure`. |
+| `type` | - | Required. `no_workers`, `latency`, `estimated_wait`, `pending`, `worker_unhealthy` or `autoscale_failure`. |
 | `for` | `0` (`1m` for `worker_unhealthy`) | How long the condition must hold before the alert fires. |
 | `resolve_after` | `5m` | How long the condition must stay clear before the alert is resolved. `"0"` resolves at once. |
 | `max_latency` | - | `latency` only, required: age of the oldest pending task that triggers the alert. |
+| `max_wait` | - | `estimated_wait` only, required: [estimated wait](../guides/wait-estimates.md) of a task enqueued now above which the alert fires. Server v0.4.7. |
 | `threshold` | - | `pending` only, required: number of pending tasks above which the alert fires. |
 | `when_idle` | `false` | `no_workers` only: also fire when no task is pending. |
 | `disabled` | `false` | Turns this rule type off (in a queue override: for this queue). |
-| `sub_queues` | every sub-queue | `no_workers`, `latency` and `pending` only, and only in a queue's own rules: count the pending tasks of these sub-queues (short names). Rejected in the global `alerts.rules`. |
+| `sub_queues` | every sub-queue | `no_workers`, `latency`, `estimated_wait` and `pending` only, and only in a queue's own rules: count the pending tasks of these sub-queues (short names). Rejected in the global `alerts.rules`. |
 
 ## Global alerts block
 

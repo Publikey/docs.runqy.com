@@ -130,6 +130,7 @@ nav:
   - Guides:
       - Enqueueing tasks: guides/enqueueing-tasks.md
       - Getting results: guides/result-delivery.md
+      - Position, wait and timings: guides/wait-estimates.md
       - Payload schemas: guides/payload-schemas.md
       - Task lifecycle: guides/task-lifecycle.md
       - Vaults (secrets): guides/vaults.md
