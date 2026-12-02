@@ -29,7 +29,7 @@ On a worker, the package must be installed in the task's virtualenv: list `runqy
 | `@reload` | decorator | Registers a function that refreshes the context without restarting the process. Optional. |
 | `run()` | function | Starts the loop for a `long_running` queue. |
 | `run_once()` | function | Handles one task and returns, for a `one_shot` queue. |
-| `RetryableError` | exception | Marks a failure as worth retrying. The worker currently retries every failure; see [Errors and retries](#errors-and-retries). |
+| `RetryableError` | exception | Marks a failure as worth retrying: only those are retried (worker v0.4.4); see [Errors and retries](#errors-and-retries). |
 
 Each decorator can be used once per process; a second use raises `RuntimeError`. Calling
 `run()` or `run_once()` without a `@task` handler raises `RuntimeError` too.
@@ -166,22 +166,35 @@ Neither function takes arguments. Call one of them at the end of the script name
 | The handler... | Task outcome |
 |----------------|--------------|
 | returns a value | Completed. |
-| raises an exception | Failed. The task is retried after a delay while it has retries left, then archived. |
+| raises `RetryableError` | Failed. The task is retried after a delay while it has retries left, then archived. |
+| raises any other exception | Failed for good: archived at once, without retry. |
+
+```python
+from runqy_python import RetryableError, task
+
+@task
+def handle(payload):
+    try:
+        return call_upstream(payload)
+    except TimeoutError as e:
+        raise RetryableError(f"upstream timed out: {e}")  # worth another try
+    # a KeyError on a bad payload is not caught: the task is archived, not retried
+```
 
 How many retries a task has is set by the queue's `max_retry` limit (3 by default), and the
 delay grows with each attempt; see [Task lifecycle](../guides/task-lifecycle.md).
 
-!!! warning "Every failure is retried"
-    `runqy_python` exports `RetryableError`, and the SDK marks its response `"retry": true`
-    only when the handler raises it. The worker does not act on that flag (checked with
-    runqy worker v0.4.2): a task that raises `KeyError` on a bad payload is retried exactly
-    like one that raises `RetryableError`. So:
+A task is also retried, whatever it raised, when the worker loses it rather than the handler
+failing it: its process crashed, it exceeded its `active_timeout`, or its worker stopped
+renewing its lease. Handlers should therefore stay safe to run more than once for the same
+payload.
 
-    - make handlers safe to run more than once for the same payload;
-    - for a queue whose tasks must never run twice, set `max_retry: 0` in its
-      [limits](queue-config.md);
-    - to give up on a task without retries, return a result that describes the failure
-      instead of raising.
+!!! warning "Workers before v0.4.4 retry every failure"
+    Up to runqy worker v0.4.3 the worker ignored the difference: a task that raised `KeyError`
+    on a bad payload was retried exactly like one that raised `RetryableError`. From v0.4.4
+    only `RetryableError` is retried. If your tasks relied on the retry of ordinary exceptions
+    (a flaky API call, for instance), raise `RetryableError` for those before upgrading the
+    workers.
 
 The traceback of a failed task is written to the worker's logs.
 
@@ -248,7 +261,7 @@ and ignores the other fields:
 ```
 
 **Response**, written to stdout. `error` is `null` on success; `retry` is `true` only after a
-`RetryableError` (see [Errors and retries](#errors-and-retries) for what the worker does with it):
+`RetryableError`, the only failures the worker retries (see [Errors and retries](#errors-and-retries)):
 
 ```json
 {"task_id": "abc123", "result": {"msg": "HELLO"}, "error": null, "retry": false}

@@ -174,6 +174,7 @@ Only changes that can affect an existing deployment are listed. The full notes a
 
 **v0.4.4**
 
+- **Only `RetryableError` is retried.** A task whose handler raises any other exception is archived at once instead of being retried up to `max_retry`. Earlier workers retried every failure. Before upgrading, make the handlers raise `RetryableError` (runqy-python) for the failures worth another try, such as a call to a flaky service. Timeouts (`active_timeout`), process crashes and lost workers are still retried. See [Errors and retries](../reference/python-sdk.md#errors-and-retries).
 - The worker records each task's start, run time, end and attempts on the task, and each queue's recent wait and run times. This adds a few fields to every task in Redis and two short lists per sub-queue.
 - A task returned to pending by a graceful shutdown or an immediate retry waits again from that moment: its `pending_timeout` is counted from there.
 

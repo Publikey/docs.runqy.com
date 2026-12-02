@@ -74,16 +74,16 @@ def handle(payload, ctx):   # with a @load that returns a value
     ...
 ```
 
-### A task that raised is run again
+### A task that raised is run again, or is not
 
-That is the default: a failed task is retried, 3 times unless the queue's `max_retry` says
-otherwise, with a growing delay (10 seconds, then minutes). It then becomes `archived`.
+From runqy worker v0.4.4, only a task that raises `RetryableError` is retried: 3 times unless
+the queue's `max_retry` says otherwise, with a growing delay (10 seconds, then minutes), after
+which it becomes `archived`. Any other exception archives the task at once.
 
-Every exception is retried, including ones that can never succeed, such as a `KeyError` on a
-bad payload. `RetryableError` exists in runqy-python, but the worker does not treat it
-differently. To avoid pointless retries, validate the payload and return a result that
-describes the problem instead of raising, or set `max_retry: 0` for the queue. See
-[Errors and retries](reference/python-sdk.md#errors-and-retries).
+Workers up to v0.4.3 retry every exception, including ones that can never succeed, such as a
+`KeyError` on a bad payload. If a task that used to be retried is now archived after one
+attempt, it raises an ordinary exception: raise `RetryableError` for the failures worth
+another try. See [Errors and retries](reference/python-sdk.md#errors-and-retries).
 
 ### Tasks are stopped after 5 minutes
 
