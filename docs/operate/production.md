@@ -15,7 +15,8 @@ This page is a checklist for running the runqy server for real. Each section sta
 - `RUNQY_JWT_SECRET` set, so dashboard sessions survive restarts.
 - `RUNQY_VAULT_MASTER_KEY` set and stored outside the database, if you use vaults, autoscaling providers or encrypted alert secrets.
 - `RUNQY_PUBLIC_URL` set to the URL workers and people use to reach the server.
-- A reverse proxy that terminates TLS, with `/metrics` restricted.
+- A reverse proxy that terminates TLS.
+- `RUNQY_METRICS_API_KEY` set and given to Prometheus, if you scrape `/metrics`.
 - Health checks on `/healthz`.
 - Backups of the database, and the vault master key kept somewhere safe.
 - Pinned image tags for the server and the workers.
@@ -105,7 +106,7 @@ The server speaks plain HTTP. Put a reverse proxy in front of it to terminate TL
 
 - **Read timeout above 30 seconds.** `GET /queue/<task-id>?wait=true` holds the request for up to 30 seconds before answering.
 - **Request body size.** The server accepts bodies up to 50 MB (`RUNQY_MAX_BODY_SIZE`, in bytes). Many proxies default to much less; raise the limit if your payloads or batches are large.
-- **`/metrics` and `/swagger`** need no API key. Restrict them to your monitoring system or your internal network.
+- **`/swagger`** needs no API key. Restrict it to your internal network. `/metrics` requires the metrics or admin key (server v0.4.7); restricting it to your monitoring system as well does no harm.
 
 A minimal nginx server block:
 

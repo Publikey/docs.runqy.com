@@ -89,6 +89,7 @@ PostgreSQL, or in a SQLite file when SQLite is enabled. Tables are created at st
 | `RUNQY_API_KEY` | empty | `--api-key`, `-k` | Admin API key: accepted on every authenticated endpoint. |
 | `RUNQY_WORKER_API_KEY` | empty | - | Key limited to worker registration (`POST /worker/register`). Required by autoscaling with a real provider, see below. |
 | `RUNQY_CLIENT_API_KEY` | empty | - | Key limited to enqueueing (`POST /queue/add`, `POST /queue/add-batch`). |
+| `RUNQY_METRICS_API_KEY` | empty | - | Key limited to `GET /metrics`, for Prometheus. When empty, only the admin key opens `/metrics`. Server v0.4.7. |
 | `RUNQY_VAULT_MASTER_KEY` | empty | - | Base64-encoded 32-byte key that encrypts vault entries. Vaults are disabled when it is unset, and also when it is set but invalid (an error is logged). Generate one with `openssl rand -base64 32`. |
 | `RUNQY_JWT_SECRET` | random | - | Secret that signs dashboard sessions. When unset, a random secret is generated at each start, so dashboard users are signed out on restart and sessions are not shared between server replicas. |
 

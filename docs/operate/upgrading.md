@@ -135,6 +135,7 @@ Only changes that can affect an existing deployment are listed. The full notes a
 
 **v0.4.7**
 
+- **`GET /metrics` requires an API key.** It was public. Set `RUNQY_METRICS_API_KEY` on the server and add it to your Prometheus scrape configuration (`authorization.credentials`) when you upgrade, otherwise scrapes fail with `401` and the dashboards and alert rules built on them stop receiving data. The admin key is accepted too. See [Monitoring](../guides/monitoring.md#add-runqy-to-an-existing-prometheus).
 - `GET /queue/{id}`, `POST /queue/add` and `POST /queue/add-batch` return new keys (`timings`, `queue_position`). Existing keys are unchanged; a client that rejects unknown keys must be updated.
 - Workers can be upgraded later: see [Mixed versions](../guides/wait-estimates.md#mixed-versions) for what is available in the meantime.
 - Tasks are timestamped on the Redis server's clock instead of the runqy server's.

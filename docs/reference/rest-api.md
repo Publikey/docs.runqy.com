@@ -30,8 +30,9 @@ The server knows up to three keys. The worker and client keys are optional; when
 | Admin | `RUNQY_API_KEY` | Every endpoint |
 | Worker | `RUNQY_WORKER_API_KEY` | `POST /worker/register` only |
 | Client | `RUNQY_CLIENT_API_KEY` | `POST /queue/add` and `POST /queue/add-batch` only |
+| Metrics | `RUNQY_METRICS_API_KEY` | `GET /metrics` only |
 
-These endpoints need no key: `GET /queue/{id}`, `GET /health`, `GET /healthz`, `GET /metrics`, `GET /swagger/*`.
+These endpoints need no key: `GET /queue/{id}`, `GET /health`, `GET /healthz`, `GET /swagger/*`.
 
 | Status | Body | Meaning |
 |--------|------|---------|
@@ -82,7 +83,8 @@ If `RUNQY_API_KEY` is empty, every authenticated endpoint answers `401`.
 | `GET` `DELETE` | `/api/vaults/{name}` | admin |
 | `GET` `POST` | `/api/vaults/{name}/entries` | admin |
 | `DELETE` | `/api/vaults/{name}/entries/{key}` | admin |
-| `GET` | `/health`, `/healthz`, `/metrics` | none |
+| `GET` | `/health`, `/healthz` | none |
+| `GET` | `/metrics` | metrics or admin |
 
 ## Tasks
 
@@ -1228,10 +1230,10 @@ curl http://localhost:3000/health
 
 ### Prometheus metrics
 
-`GET /metrics` returns metrics in the Prometheus text format. The metric names and example queries are in [Monitoring](../guides/monitoring.md).
+`GET /metrics` returns metrics in the Prometheus text format. It requires the metrics key (`RUNQY_METRICS_API_KEY`) or the admin key since server v0.4.7; earlier servers answer without a key. The metric names and example queries are in [Monitoring](../guides/monitoring.md).
 
 ```bash
-curl http://localhost:3000/metrics
+curl -H "Authorization: Bearer $RUNQY_METRICS_API_KEY" http://localhost:3000/metrics
 ```
 
 ### Swagger UI

@@ -35,6 +35,7 @@ The server accepts a key in the `Authorization: Bearer <key>` header or in `X-AP
 | Admin | `RUNQY_API_KEY` | Everything: all endpoints below, plus queue configs, workers, vaults, autoscaling, alerts, worker control and the CLI API under `/api`. |
 | Worker | `RUNQY_WORKER_API_KEY` | `POST /worker/register` only. |
 | Client | `RUNQY_CLIENT_API_KEY` | `POST /queue/add` and `POST /queue/add-batch` only. |
+| Metrics | `RUNQY_METRICS_API_KEY` | `GET /metrics` only (server v0.4.7). The key to give to Prometheus. |
 
 - A valid key used on an endpoint outside its role gets `403`; an unknown or missing key gets `401`.
 - The worker and client keys are optional. If one is not set, only the admin key works for that role.
@@ -58,14 +59,14 @@ A holder of the worker key can ask for any queue. Treat the worker key as giving
 | Endpoint | Exposes |
 |----------|---------|
 | `GET /health`, `GET /healthz` | Liveness, and whether Redis answers. |
-| `GET /metrics` | Prometheus metrics: queue names, task counts, worker counts. |
 | `GET /queue/<task-id>` | The task's state, **payload**, error and result. The task id is the only credential. |
 | `GET /swagger/*`, `GET /swagger.yaml` | The API description. |
 | `/monitoring` | The dashboard's static files and its login endpoints. Everything else under `/monitoring/api` requires a dashboard session. |
 
 What to do about them:
 
-- Restrict `/metrics` and `/swagger` at the reverse proxy to your monitoring system or internal network.
+- Restrict `/swagger` at the reverse proxy to your internal network.
+- `GET /metrics` required no key before server v0.4.7: on older servers, restrict it at the reverse proxy.
 - Treat task ids as secrets: anyone who learns one can read that task's payload and result until the task expires. Do not log them where others can read them, and do not hand them to parties who should not see the payload.
 - The API answers cross-origin requests from any origin (it sends permissive CORS headers). Do not embed an API key in a web page.
 
@@ -134,7 +135,7 @@ Payloads and results are stored in Redis in clear text, returned by `GET /queue/
 - Serve the API and dashboard over HTTPS behind a reverse proxy; redirect HTTP.
 - Set three distinct, random API keys; hand out the admin key to operators only.
 - Create the dashboard account before the server is reachable from outside; set `RUNQY_JWT_SECRET`.
-- Restrict `/metrics` and `/swagger` at the proxy.
+- Restrict `/swagger` at the proxy; give Prometheus the metrics key, not the admin key.
 - Keep Redis private, with a password and TLS; never expose it to the internet without both.
 - Keep PostgreSQL private, with `DATABASE_SSL` set when it is on another host.
 - Set `RUNQY_VAULT_MASTER_KEY`, store it in a secrets manager, and back it up separately from the database.

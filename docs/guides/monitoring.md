@@ -177,12 +177,21 @@ a queue, start a worker and enqueue a few tasks (see the [Quickstart](../getting
 scrape_configs:
   - job_name: runqy
     metrics_path: /metrics
+    authorization:
+      credentials: "<RUNQY_METRICS_API_KEY>"   # or credentials_file: /path/to/key
     static_configs:
       - targets: ['localhost:3000']  # runqy server address
 ```
 
-`/metrics` needs no API key. If the server is reachable from the internet, restrict that path at
-your reverse proxy or firewall: it reveals queue names and volumes.
+`/metrics` requires an API key (server v0.4.7), sent as `Authorization: Bearer <key>`: the
+metrics name every queue and give its volumes, wait and run times and workers. Set
+`RUNQY_METRICS_API_KEY` on the server and give that key to Prometheus: it opens `/metrics` and
+nothing else. The admin key works too, but does not belong in a Prometheus configuration.
+Without a key the server answers `401`.
+
+```bash
+curl -H "Authorization: Bearer $RUNQY_METRICS_API_KEY" http://localhost:3000/metrics
+```
 
 ### Available Metrics
 
