@@ -6,7 +6,7 @@ description: "Reference of the runqy-python package: the task decorators, run() 
 # Python SDK reference
 
 `runqy-python` has two parts: decorators and runners to write the task code a runqy worker
-executes, and an HTTP client to enqueue tasks. This page documents both, for version 0.3.1.
+executes, and an HTTP client to enqueue tasks. This page documents both, for version 0.3.2.
 
 ## Install
 

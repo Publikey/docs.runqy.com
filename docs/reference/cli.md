@@ -634,5 +634,5 @@ runqy --version
 ```
 
 ```text
-runqy version 0.4.5 (commit: <commit>, built: <date>)
+runqy version 0.4.7 (commit: <commit>, built: <date>)
 ```
