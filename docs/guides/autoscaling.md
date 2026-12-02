@@ -189,7 +189,7 @@ example lives in [`examples/autoscale.yaml`](https://github.com/Publikey/runqy/b
 | `no_workers` | — | Tasks are pending and **no** live worker (managed or manual) serves the queue → at least 1 instance |
 | `queue_depth` | `threshold` | More than `threshold` tasks pending → one more instance |
 | `latency` | `max_latency` | The oldest pending task has waited longer than `max_latency` → one more instance |
-| `estimated_wait` | `max_wait` | A task enqueued now would wait longer than `max_wait`, according to the [wait estimate](wait-estimates.md) → one more instance. Server v0.4.7 |
+| `estimated_wait` | `max_wait` | Tasks are pending and a task enqueued now would wait longer than `max_wait`, according to the [wait estimate](wait-estimates.md) → one more instance. Server v0.4.7 |
 | `schedule` | `cron`, `workers`, `duration` | The cron fired → at least `workers` instances, held for `duration` (default: one poll interval) |
 
 `estimated_wait` scales on the time tasks are going to wait rather than on their number, so
@@ -197,7 +197,8 @@ one threshold fits queues whose tasks last two seconds and queues whose tasks la
 It is computed from the workers that exist, without counting on a machine still booting, and
 like the other "one more instance" triggers it does not add an instance while one is booting.
 Without an estimate (no live worker, no run time recorded yet) it does not fire: pair it with
-`no_workers`.
+`no_workers`. Like `latency`, it only fires while tasks are pending: busy workers and an empty
+queue do not rent a machine.
 
 ```yaml
 scale_up:

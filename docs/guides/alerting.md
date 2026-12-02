@@ -118,7 +118,7 @@ the stored value.
 |------|--------|------------|
 | `no_workers` | `when_idle` | Tasks are pending and **no live worker** serves the queue. With `when_idle: true`, also when nothing is pending. |
 | `latency` | `max_latency` | The **oldest pending task** has waited longer than `max_latency` |
-| `estimated_wait` | `max_wait` | A task enqueued now would wait longer than `max_wait`, according to the [wait estimate](wait-estimates.md). With sub-queues, the longest of their estimates counts. Quiet when there is no estimate: no live worker, no run time recorded yet, starved sub-queue. Server v0.4.7 |
+| `estimated_wait` | `max_wait` | Tasks are pending and a task enqueued now would wait longer than `max_wait`, according to the [wait estimate](wait-estimates.md). With sub-queues, the longest of their estimates counts. Quiet when there is no estimate: no live worker, no run time recorded yet, starved sub-queue. Server v0.4.7 |
 | `pending` | `threshold` | More than `threshold` tasks are pending |
 | `worker_unhealthy` | — | A worker serving the queue reports `healthy: false`: its Python process is down (crashed, being restarted by auto-recovery, or [degraded](../concepts/workers.md#crash-recovery) after repeated crashes). Waits `for: 1m` by default, so a worker stopping or a quick automatic restart does not alert; set `for: 0s` to alert at once. |
 | `autoscale_failure` | — | The [autoscaler](autoscaling.md) failed to provision an instance, is missing a prerequisite, or destroyed an instance that never became ready or lost its worker |
