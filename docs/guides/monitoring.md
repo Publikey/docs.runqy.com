@@ -16,7 +16,7 @@ The built-in web dashboard at `/monitoring` provides real-time visibility into y
 - **Task History**: View processed/failed task counts over time (Today, 7D, 30D)
 - **Queue Sizes**: Live view of pending, active, retry, and archived tasks per queue
 - **Worker Status**: Monitor worker health, active tasks, and heartbeats
-- **Task Management**: Inspect, retry, or delete tasks directly from the UI
+- **Task Management**: Inspect, retry, cancel or delete tasks directly from the UI. Cancel applies to tasks that have not started and keeps them, archived, with the reason (see [Cancelling a task](enqueueing-tasks.md#cancelling-a-task))
 - **Task timings**: On a task's page, when it entered, started and finished, how long it waited and ran, its worker and its attempts; for a pending task, its position and estimated wait (see [Position, wait and timings](wait-estimates.md))
 - **Queue timings**: On a queue's page, the wait and run times of recent tasks, the arrival rate, the estimated wait of a new task and how accurate the estimates have been
 - **Alerts**: Active alerts, notification history and email settings (see [Email Alerts](alerting.md))

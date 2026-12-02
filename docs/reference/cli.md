@@ -274,7 +274,15 @@ runqy task get inference.high 6f1c9c0e-3a54-4c1e-9d0b-2f6d8a4d7b11
 runqy task cancel <task_id>
 ```
 
-Publishes a cancellation signal and prints `Task '<task_id>' cancelled.` whether or not anything received it. The runqy worker does not listen for this signal, so a running task is not interrupted; use `--timeout` or the queue's `active_timeout` to bound execution time.
+Cancels a task that has not started (`pending`, `scheduled` or `retry`). The task is not deleted: it is archived with `cancelled by admin` as its error and kept for the queue's `ttl_archived`, so `runqy task get` and `GET /queue/{id}` still show it. See [Cancelling a task](../guides/enqueueing-tasks.md#cancelling-a-task).
+
+```text
+Task '6f1c9c0e-3a54-4c1e-9d0b-2f6d8a4d7b11' cancelled: it is archived and will not run.
+```
+
+A running task is refused with `task is running and cannot be cancelled`: workers do not interrupt tasks. Use `--timeout` or the queue's `active_timeout` to bound execution time. A task that is already completed or failed is refused too.
+
+Before server v0.4.7 this command only published a signal that the runqy worker does not listen to, and printed `cancelled` whatever happened.
 
 ### task delete
 

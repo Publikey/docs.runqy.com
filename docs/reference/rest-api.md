@@ -47,6 +47,7 @@ If `RUNQY_API_KEY` is empty, every authenticated endpoint answers `401`.
 | `POST` | `/queue/add` | client, admin |
 | `POST` | `/queue/add-batch` | client, admin |
 | `GET` | `/queue/{id}` | none |
+| `POST` | `/queue/{id}/cancel` | client, admin |
 | `GET` | `/api/queues` | admin |
 | `GET` | `/api/queues/{queue}` | admin |
 | `POST` | `/api/queues/{queue}/pause` | admin |
@@ -253,6 +254,7 @@ Present in every state, with the values that were recorded; a value nobody recor
 | `worker` | string | Worker running the task, or that ran its latest attempt |
 | `attempts` | array | Attempts that ended, oldest first, at most 20. Each has `outcome` (`completed`, `retry`, `failed`, `pending_timeout`, `lease_expired`), `run_seconds`, and when known `started_at`, `worker`, `error` |
 | `attempts_count` | integer | Number of attempts that ended, including those not kept |
+| `cancelled_by`, `cancelled_at` | string | On a task [cancelled](#cancel-a-task) before it ran: who cancelled it (`client` or `admin`) and when. `finished_at` is the same moment |
 
 #### `queue_position`
 
@@ -356,21 +358,51 @@ curl -X DELETE -H "Authorization: Bearer dev-api-key" \
 
 Failure (for example an unknown task) returns `500`.
 
+Deleting erases the task and its result without a trace: afterwards `GET /queue/{id}` answers `404`. A running task cannot be deleted. To stop a task from running while keeping a record of what happened to it, [cancel it](#cancel-a-task) instead.
+
 ### Cancel a task
 
+`POST /queue/{id}/cancel` (client or admin key)  
 `POST /api/tasks/{id}/cancel` (admin key)
+
+Cancels a task that has not started. Both routes do the same; the first one accepts the client key.
 
 ```bash
 curl -X POST -H "Authorization: Bearer dev-api-key" \
-  http://localhost:3000/api/tasks/6f1c9c0e-3a54-4c1e-9d0b-2f6d8a4d7b11/cancel
+  http://localhost:3000/queue/6f1c9c0e-3a54-4c1e-9d0b-2f6d8a4d7b11/cancel
 ```
 
 ```json
-{"message": "task cancelled", "task_id": "6f1c9c0e-3a54-4c1e-9d0b-2f6d8a4d7b11"}
+{
+  "message": "task cancelled",
+  "task_id": "6f1c9c0e-3a54-4c1e-9d0b-2f6d8a4d7b11",
+  "queue": "inference.default",
+  "state": "archived",
+  "cancelled_by": "client",
+  "already_cancelled": false
+}
 ```
 
-!!! warning
-    This publishes a cancellation signal and reports success whether or not anything received it. The runqy worker does not listen for this signal, so a running task is not interrupted. To bound execution time, use `timeout` or the queue's `active_timeout`; see [Task lifecycle](../guides/task-lifecycle.md).
+The task is **not deleted**. It is taken out of its queue and archived, with `cancelled by client` (or `cancelled by admin`) as its last error, and kept for the queue's `ttl_archived`. `GET /queue/{id}` still answers for it: `state` is `archived`, `LastErr` is the cancellation, and [`timings`](#timings) has `cancelled_by` and `cancelled_at`. See [Cancelling a task](../guides/enqueueing-tasks.md#cancelling-a-task).
+
+| Field | Description |
+|-------|-------------|
+| `state` | State of the task after the call: always `archived` |
+| `cancelled_by` | `client` when the call used the client key, `admin` otherwise. For a task that was already cancelled, who cancelled it first |
+| `already_cancelled` | `true` when the task had been cancelled before this call. The call then changes nothing |
+
+| Status | When |
+|--------|------|
+| `200` | The task is cancelled, or was already |
+| `401`, `403` | Missing or wrong key. The worker key is refused |
+| `404` | `task not found`: unknown id, or the task has expired |
+| `409` | `task is running and cannot be cancelled`: a worker is running it or has just picked it. Workers do not interrupt tasks; it ends on its own or at its `active_timeout`, see [Task lifecycle](../guides/task-lifecycle.md) |
+| `409` | `task is already finished`: it is completed, or archived after failing |
+
+Tasks in `pending`, `scheduled` and `retry` state can be cancelled.
+
+!!! note "Version"
+    From server v0.4.7. Before, `POST /api/tasks/{id}/cancel` published a signal no runqy worker listens to and answered `task cancelled` whatever happened; `POST /queue/{id}/cancel` did not exist.
 
 ## Queues
 

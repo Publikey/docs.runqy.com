@@ -347,6 +347,29 @@ if t and t.finished_at:
 
 Both are explained in [Position, wait and timings](../guides/wait-estimates.md).
 
+### `cancel(task_id)`
+
+Cancels a task that has not started with `POST /queue/<task-id>/cancel` and returns a
+[`CancelResult`](#cancelresult). runqy-python 0.3.2, server v0.4.7.
+
+The task is not deleted: it is archived with `cancelled by client` as its error and kept for
+the queue's `ttl_archived`. `get_task` still returns it, with `state == "archived"`,
+`error == "cancelled by client"` and `timings.cancelled_by == "client"`.
+
+```python
+from runqy_python import TaskNotCancellableError
+
+try:
+    result = client.cancel(task.task_id)
+    print(result.already_cancelled)   # True if it had been cancelled before
+except TaskNotCancellableError as e:
+    print(e)                          # "task is running and cannot be cancelled"
+```
+
+It raises [`TaskNotCancellableError`](#exceptions) when a worker is running the task (workers
+do not interrupt tasks) or when it is already completed or failed, and `TaskNotFoundError`
+when the id is unknown. See [Cancelling a task](../guides/enqueueing-tasks.md#cancelling-a-task).
+
 ### Module-level functions
 
 Shortcuts that create a client for one call:
@@ -414,9 +437,20 @@ Timestamps are RFC 3339 strings in UTC, durations are seconds. A value that was 
 | `worker` | `str` | Worker running the task, or that ran its latest attempt. |
 | `attempts` | `list` of `TaskAttempt` | Attempts that ended, oldest first, at most 20. |
 | `attempts_count` | `int` | Number of attempts that ended, including those not kept. |
+| `cancelled_by`, `cancelled_at` | `str` | On a task cancelled before it ran: who cancelled it (`"client"` or `"admin"`) and when. |
 
 A `TaskAttempt` has `outcome` (`"completed"`, `"retry"`, `"failed"`, `"pending_timeout"` or
 `"lease_expired"`), `run_seconds`, and when known `started_at`, `worker` and `error`.
+
+### `CancelResult`
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `task_id` | `str` | The task. |
+| `queue` | `str` | Queue it was in. |
+| `state` | `str` | Its state after the call: `"archived"`. |
+| `cancelled_by` | `str` | Who cancelled it: `"client"` or `"admin"`. |
+| `already_cancelled` | `bool` | `True` when it had been cancelled before this call. |
 
 ### `BatchResult`
 
@@ -434,4 +468,5 @@ A `TaskAttempt` has `outcome` (`"completed"`, `"retry"`, `"failed"`, `"pending_t
 |-----------|-------------|
 | `RunqyError` | Base class. Any other HTTP error (`HTTP <code>: <body>`) or a connection error. |
 | `AuthenticationError` | The server answered `401`. |
+| `TaskNotCancellableError` | The server answered `409` to `cancel`: the task is running or already finished. The message is the server's. runqy-python 0.3.2. |
 | `TaskNotFoundError` | The server answered `404`. This is also raised by `enqueue` for a queue that does not exist, with a message starting with `Task not found:`. |

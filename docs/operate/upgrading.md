@@ -125,6 +125,7 @@ In the other direction, runqy worker v0.4.x works with older servers, without co
 | Exact position of a pending task in its sub-queue, `enqueued_at` | v0.4.7 | | 0.3.2 |
 | Wait estimates, task timings (start, run, end, worker, attempts), queue timings and their metrics | v0.4.7 | v0.4.4 | 0.3.2 |
 | `estimated_wait` alert rule and scale-up trigger | v0.4.7 | v0.4.4 | |
+| Cancelling a task that has not started (`POST /queue/{id}/cancel`, `client.cancel`) | v0.4.7 | | 0.3.2 |
 
 An empty cell means the feature does not depend on that component.
 
@@ -137,6 +138,8 @@ Only changes that can affect an existing deployment are listed. The full notes a
 - `GET /queue/{id}`, `POST /queue/add` and `POST /queue/add-batch` return new keys (`timings`, `queue_position`). Existing keys are unchanged; a client that rejects unknown keys must be updated.
 - Workers can be upgraded later: see [Mixed versions](../guides/wait-estimates.md#mixed-versions) for what is available in the meantime.
 - Tasks are timestamped on the Redis server's clock instead of the runqy server's.
+- `runqy task cancel` and `POST /api/tasks/{id}/cancel` now really cancel a task that has not started (it is archived as cancelled) and answer `409` for a running or finished task. They used to answer `task cancelled` in every case without doing anything. Scripts that ignored the result are unaffected; scripts that relied on the success must handle the `409`.
+- In the dashboard, **Archive** on a pending, scheduled or retry task is replaced by **Cancel**. The task is archived as before, now with who cancelled it, and kept for its `ttl_archived`. The Cancel button of running tasks, which had no effect, is removed.
 
 **v0.4.5**
 

@@ -38,7 +38,8 @@ systemd, it starts over.
 
 The worker creates a virtualenv under its deployment directory. Started from a deeply nested
 directory, the files inside that virtualenv can exceed Windows' 260-character path limit and
-`pip` ends up incomplete. Start the worker from a short path such as `C:unqy-worker`.
+`pip` ends up incomplete. Start the worker from a short path such as `C:
+unqy-worker`.
 
 ### Environment variables are ignored
 
@@ -97,10 +98,14 @@ setting, or a larger value. See [Enqueueing tasks](guides/enqueueing-tasks.md).
 read `payload["data"]` in handlers that are fed by `enqueue_batch()`, or enqueue with
 `enqueue()` in a loop.
 
-### `runqy task cancel` reports success but the task keeps running
+### A running task cannot be cancelled
 
-Cancelling does not interrupt a running task. To stop work in progress, give the queue an
-`active_timeout` (see [Task lifecycle](guides/task-lifecycle.md)) or restart the worker.
+`runqy task cancel`, `POST /queue/{id}/cancel` and the dashboard cancel a task only before it
+starts; for a running task they answer `task is running and cannot be cancelled`. Workers do
+not interrupt tasks. To stop work in progress, give the queue an `active_timeout` (see
+[Task lifecycle](guides/task-lifecycle.md)) or restart the worker.
+
+Before server v0.4.7, `runqy task cancel` reported success in every case and did nothing.
 
 ### Tasks stay `pending`
 

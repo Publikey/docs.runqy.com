@@ -171,6 +171,7 @@ while True:
 | `estimated_wait_seconds` | The wait estimated when the task was enqueued, to compare with `pending_seconds` |
 | `worker` | Worker running the task, or that ran its latest attempt |
 | `attempts` | Each attempt that ended, oldest first. The first 20 are kept; `attempts_count` counts them all |
+| `cancelled_by`, `cancelled_at` | On a task [cancelled](enqueueing-tasks.md#cancelling-a-task) before it ran: who cancelled it (`client` or `admin`) and when. Its `finished_at` is the same moment |
 
 Things to know when reading them:
 

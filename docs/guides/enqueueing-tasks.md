@@ -5,7 +5,7 @@ description: "Send tasks to a runqy queue from the Python client, the CLI or the
 
 # Enqueueing tasks
 
-A task is a JSON payload sent to a queue. This guide shows the three ways to enqueue one through the runqy server (Python client, CLI, REST API), how to send many at once, and what comes back. At the end you will have a task id you can use to [get the result](result-delivery.md).
+A task is a JSON payload sent to a queue. This guide shows the three ways to enqueue one through the runqy server (Python client, CLI, REST API), how to send many at once, what comes back, and how to [cancel a task](#cancelling-a-task) that has not started. At the end you will have a task id you can use to [get the result](result-delivery.md).
 
 ## Before you start
 
@@ -219,6 +219,71 @@ print(result["enqueued"], result["failed"])
 ## What the server adds to each task
 
 When a task goes through the server (any method above), the server resolves the parent queue's lifecycle limits and stores them with the task: the retry budget, how long the task is kept once completed or archived, and the pending and active timeouts. The worker enforces the values stored with the task, so changing a queue's limits affects only tasks enqueued afterwards. See [Task lifecycle](task-lifecycle.md).
+
+## Cancelling a task
+
+A task that has not started can be cancelled, with the same key that enqueues:
+
+=== "Python"
+
+    ```python
+    from runqy_python import TaskNotCancellableError
+
+    try:
+        client.cancel(task.task_id)
+    except TaskNotCancellableError:
+        pass  # too late: it is running or finished
+    ```
+
+=== "CLI"
+
+    ```bash
+    runqy task cancel <task-id>
+    ```
+
+=== "REST"
+
+    ```bash
+    curl -X POST http://localhost:3000/queue/<task-id>/cancel \
+      -H "Authorization: Bearer dev-api-key"
+    ```
+
+A cancelled task does not disappear. It leaves its queue and becomes `archived`, with `cancelled by client` (or `cancelled by admin`) as its error, and stays readable for the queue's `ttl_archived` (72 hours by default). Whoever polls `GET /queue/{id}` sees why it never ran:
+
+```json
+{
+  "Info": {"id": "6f1c9c0e-...", "state": "archived", "LastErr": "cancelled by client"},
+  "timings": {
+    "enqueued_at": "2026-12-02T08:12:31.152Z",
+    "finished_at": "2026-12-02T08:12:33.214Z",
+    "pending_seconds": 2.061,
+    "total_seconds": 2.062,
+    "cancelled_by": "client",
+    "cancelled_at": "2026-12-02T08:12:33.214Z"
+  }
+}
+```
+
+`archived` is also the state of a task that failed for good. Test `timings.cancelled_by` (or `info.timings.cancelled_by` in Python) to tell a cancellation from a failure. A cancellation is not counted as a failed task and is never retried.
+
+What can and cannot be cancelled:
+
+| Task state | Cancel |
+|------------|--------|
+| `pending`, `scheduled`, `retry` | Cancelled |
+| already cancelled | Succeeds and changes nothing (`already_cancelled: true`) |
+| `active` | Refused with `409`: workers do not interrupt a running task. It ends on its own, or at its `active_timeout` |
+| `completed`, `archived` after a failure | Refused with `409`: it is finished |
+
+!!! note "A task can start while you cancel it"
+    Between your decision and the request, a worker may have picked the task. The answer tells you which happened: `200` means it will never run, `409` means it is running.
+
+In the dashboard, **Cancel** on a task that has not started does the same as an admin, and a queue's page has **Cancel Selected** and **Cancel All** for its pending and retry tasks.
+
+To erase a task and its result instead of keeping a record, an admin can delete it: `runqy task delete <queue> <task-id>` or `DELETE /api/queues/{queue}/tasks/{id}`. A running task cannot be deleted either.
+
+!!! note "Version"
+    Available from runqy server v0.4.7 and runqy-python 0.3.2. It does not depend on the worker version.
 
 ## Writing to Redis directly
 
