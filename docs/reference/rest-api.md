@@ -47,6 +47,7 @@ If `RUNQY_API_KEY` is empty, every authenticated endpoint answers `401`.
 | `POST` | `/queue/add` | client, admin |
 | `POST` | `/queue/add-batch` | client, admin |
 | `GET` | `/queue/{id}` | none |
+| `POST` | `/queue/{id}/cancel` | client, admin |
 | `GET` | `/api/queues` | admin |
 | `GET` | `/api/queues/{queue}` | admin |
 | `POST` | `/api/queues/{queue}/pause` | admin |
@@ -129,6 +130,8 @@ curl -X POST http://localhost:3000/queue/add \
 
 `info.id` is the task id. In this response `info.payload` is the payload JSON encoded in base64, `info.type` is the queue name, and `data` echoes the payload sent. Unset timestamps are `0001-01-01T00:00:00Z`.
 
+From server v0.4.7 the response also carries a `queue_position` object: where the task stands in its sub-queue and how long it is estimated to wait. Its fields are described under [Get a task's status and result](#queue_position).
+
 | Status | When |
 |--------|------|
 | `400` | Invalid JSON, missing `queue`, payload rejected by the input schema, enqueue failure |
@@ -166,6 +169,8 @@ curl -X POST http://localhost:3000/queue/add-batch \
 ```
 
 The status is `200` even when some tasks failed: check `failed` and the `errors` array (present only when not empty).
+
+From server v0.4.7 the response also carries the [`queue_position`](#queue_position) of the **last** task of the batch: its estimated wait is the time before every task of the batch has been picked.
 
 | Status | When |
 |--------|------|
@@ -208,6 +213,83 @@ curl "http://localhost:3000/queue/6f1c9c0e-3a54-4c1e-9d0b-2f6d8a4d7b11?wait=true
 ```
 
 The top-level key is `Info` with a capital I. `payload` and `Result` are strings that contain JSON: parse them a second time. `state` is one of `pending`, `active`, `scheduled`, `retry`, `completed`, `archived`. `Result` is empty unless the queue stores results in Redis; see [Getting results](../guides/result-delivery.md).
+
+From server v0.4.7 the answer has two more top-level keys, next to `Info`. Both are explained in [Position, wait and timings](../guides/wait-estimates.md).
+
+#### `timings`
+
+Present in every state, with the values that were recorded; a value nobody recorded is left out. Timestamps are RFC 3339 in UTC, durations are seconds.
+
+```json
+"timings": {
+  "enqueued_at": "2026-12-01T10:46:56.839Z",
+  "first_started_at": "2026-12-01T10:47:00.611Z",
+  "started_at": "2026-12-01T10:47:24.102Z",
+  "finished_at": "2026-12-01T10:47:25.602Z",
+  "pending_seconds": 27.2,
+  "run_seconds": 2.3,
+  "last_run_seconds": 1.5,
+  "total_seconds": 28.8,
+  "estimated_wait_seconds": 3,
+  "worker": "gpu-1:77",
+  "attempts_count": 2,
+  "attempts": [
+    {"started_at": "2026-12-01T10:47:00.611Z", "run_seconds": 0.8, "worker": "gpu-2:12", "outcome": "retry", "error": "CUDA out of memory"},
+    {"started_at": "2026-12-01T10:47:24.102Z", "run_seconds": 1.5, "worker": "gpu-1:77", "outcome": "completed"}
+  ]
+}
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `enqueued_at` | string | When the server accepted the task |
+| `first_started_at` | string | When a worker first picked it |
+| `started_at` | string | Start of the latest attempt |
+| `finished_at` | string | When the task completed or failed for good |
+| `pending_seconds` | number | Time spent waiting for a worker, all attempts together |
+| `run_seconds` | number | Time spent running, all attempts together |
+| `last_run_seconds` | number | Run time of the latest attempt that ended |
+| `total_seconds` | number | From `enqueued_at` to `finished_at`, or to now while the task is not finished |
+| `estimated_wait_seconds` | number | Wait estimated when the task was enqueued |
+| `worker` | string | Worker running the task, or that ran its latest attempt |
+| `attempts` | array | Attempts that ended, oldest first, at most 20. Each has `outcome` (`completed`, `retry`, `failed`, `pending_timeout`, `lease_expired`), `run_seconds`, and when known `started_at`, `worker`, `error` |
+| `attempts_count` | integer | Number of attempts that ended, including those not kept |
+| `cancelled_by`, `cancelled_at` | string | On a task [cancelled](#cancel-a-task) before it ran: who cancelled it (`client` or `admin`) and when. `finished_at` is the same moment |
+
+#### `queue_position`
+
+Present only while the task is `pending`.
+
+```json
+"queue_position": {
+  "position": 3,
+  "queue_pending": 3,
+  "estimated_tasks_ahead": 7,
+  "estimated_wait_seconds": 40,
+  "estimated_wait_low_seconds": 25,
+  "estimated_wait_high_seconds": 70,
+  "estimated_run_seconds": 4,
+  "estimated_total_seconds": 44,
+  "estimated_start_at": "2026-12-01T09:48:11Z",
+  "estimated_completion_at": "2026-12-01T09:48:15Z",
+  "workers": 1,
+  "slots": 2
+}
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `position` | integer | Exact rank in the task's sub-queue. `1` is the next one |
+| `queue_pending` | integer | Pending tasks in that sub-queue |
+| `estimated_tasks_ahead` | integer or `null` | Estimated tasks picked before this one, in every queue its workers serve |
+| `estimated_wait_seconds` | number or `null` | Estimated time before a worker picks the task |
+| `estimated_wait_low_seconds`, `estimated_wait_high_seconds` | number or `null` | Bracket of the wait |
+| `estimated_run_seconds` | number or `null` | Mean run time of the sub-queue's recent tasks |
+| `estimated_total_seconds` | number or `null` | Wait plus run |
+| `estimated_start_at`, `estimated_completion_at` | string or `null` | The same moments as UTC timestamps |
+| `workers`, `slots` | integer | Live workers serving the sub-queue and their total concurrency |
+| `assumption` | string | `scale_up` when no worker serves the queue and the estimate counts on the machine the autoscaler is bringing up. Absent otherwise |
+| `reason` | string | Why the estimated fields are `null`: `no_workers`, `queue_paused`, `starved` or `no_duration_data`. Absent when there is an estimate |
 
 | Status | When |
 |--------|------|
@@ -254,7 +336,7 @@ curl -H "Authorization: Bearer dev-api-key" \
 
 `GET /api/queues/{queue}/tasks/{id}` (admin key)
 
-Returns one object with the fields of the list above, plus `timeout` (a Go duration such as `1m0s`) and `deadline`. Unknown queue or task: `404`.
+Returns one object with the fields of the list above, plus `timeout` (a Go duration such as `1m0s`) and `deadline`. From server v0.4.7 it also has the [`timings`](#timings) object and, while the task is pending, [`queue_position`](#queue_position), both in lower-case keys as above. Unknown queue or task: `404`.
 
 ```bash
 curl -H "Authorization: Bearer dev-api-key" \
@@ -276,21 +358,51 @@ curl -X DELETE -H "Authorization: Bearer dev-api-key" \
 
 Failure (for example an unknown task) returns `500`.
 
+Deleting erases the task and its result without a trace: afterwards `GET /queue/{id}` answers `404`. A running task cannot be deleted. To stop a task from running while keeping a record of what happened to it, [cancel it](#cancel-a-task) instead.
+
 ### Cancel a task
 
+`POST /queue/{id}/cancel` (client or admin key)  
 `POST /api/tasks/{id}/cancel` (admin key)
+
+Cancels a task that has not started. Both routes do the same; the first one accepts the client key.
 
 ```bash
 curl -X POST -H "Authorization: Bearer dev-api-key" \
-  http://localhost:3000/api/tasks/6f1c9c0e-3a54-4c1e-9d0b-2f6d8a4d7b11/cancel
+  http://localhost:3000/queue/6f1c9c0e-3a54-4c1e-9d0b-2f6d8a4d7b11/cancel
 ```
 
 ```json
-{"message": "task cancelled", "task_id": "6f1c9c0e-3a54-4c1e-9d0b-2f6d8a4d7b11"}
+{
+  "message": "task cancelled",
+  "task_id": "6f1c9c0e-3a54-4c1e-9d0b-2f6d8a4d7b11",
+  "queue": "inference.default",
+  "state": "archived",
+  "cancelled_by": "client",
+  "already_cancelled": false
+}
 ```
 
-!!! warning
-    This publishes a cancellation signal and reports success whether or not anything received it. The runqy worker does not listen for this signal, so a running task is not interrupted. To bound execution time, use `timeout` or the queue's `active_timeout`; see [Task lifecycle](../guides/task-lifecycle.md).
+The task is **not deleted**. It is taken out of its queue and archived, with `cancelled by client` (or `cancelled by admin`) as its last error, and kept for the queue's `ttl_archived`. `GET /queue/{id}` still answers for it: `state` is `archived`, `LastErr` is the cancellation, and [`timings`](#timings) has `cancelled_by` and `cancelled_at`. See [Cancelling a task](../guides/enqueueing-tasks.md#cancelling-a-task).
+
+| Field | Description |
+|-------|-------------|
+| `state` | State of the task after the call: always `archived` |
+| `cancelled_by` | `client` when the call used the client key, `admin` otherwise. For a task that was already cancelled, who cancelled it first |
+| `already_cancelled` | `true` when the task had been cancelled before this call. The call then changes nothing |
+
+| Status | When |
+|--------|------|
+| `200` | The task is cancelled, or was already |
+| `401`, `403` | Missing or wrong key. The worker key is refused |
+| `404` | `task not found`: unknown id, or the task has expired |
+| `409` | `task is running and cannot be cancelled`: a worker is running it or has just picked it. Workers do not interrupt tasks; it ends on its own or at its `active_timeout`, see [Task lifecycle](../guides/task-lifecycle.md) |
+| `409` | `task is already finished`: it is completed, or archived after failing |
+
+Tasks in `pending`, `scheduled` and `retry` state can be cancelled.
+
+!!! note "Version"
+    From server v0.4.7. Before, `POST /api/tasks/{id}/cancel` published a signal no runqy worker listens to and answered `task cancelled` whatever happened; `POST /queue/{id}/cancel` did not exist.
 
 ## Queues
 
@@ -956,7 +1068,7 @@ The body is the settings object itself, not wrapped in `settings`. It replaces t
 | `recipients` | array of strings | At least one when enabled |
 | `smtp` | object | `host` (required for `smtp`), `port`, `username`, `password`, `tls` (`starttls`, `tls` or `none`) |
 | `sendgrid` | object | `api_key` |
-| `rules` | array | Each rule: `type` (`no_workers`, `latency`, `pending`, `worker_unhealthy`, `autoscale_failure`), and optionally `for`, `resolve_after`, `max_latency`, `threshold`, `when_idle`, `disabled` |
+| `rules` | array | Each rule: `type` (`no_workers`, `latency`, `estimated_wait`, `pending`, `worker_unhealthy`, `autoscale_failure`), and optionally `for`, `resolve_after`, `max_latency`, `max_wait`, `threshold`, `when_idle`, `disabled` |
 | `repeat_interval` | string | Go duration. Default `4h`; `0` notifies once |
 | `send_resolved` | boolean | Default `true` |
 

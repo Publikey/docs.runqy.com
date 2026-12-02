@@ -16,7 +16,9 @@ The built-in web dashboard at `/monitoring` provides real-time visibility into y
 - **Task History**: View processed/failed task counts over time (Today, 7D, 30D)
 - **Queue Sizes**: Live view of pending, active, retry, and archived tasks per queue
 - **Worker Status**: Monitor worker health, active tasks, and heartbeats
-- **Task Management**: Inspect, retry, or delete tasks directly from the UI
+- **Task Management**: Inspect, retry, cancel or delete tasks directly from the UI. Cancel applies to tasks that have not started and keeps them, archived, with the reason (see [Cancelling a task](enqueueing-tasks.md#cancelling-a-task))
+- **Task timings**: On a task's page, when it entered, started and finished, how long it waited and ran, its worker and its attempts; for a pending task, its position and estimated wait (see [Position, wait and timings](wait-estimates.md))
+- **Queue timings**: On a queue's page, the wait and run times of recent tasks, the arrival rate, the estimated wait of a new task and how accurate the estimates have been
 - **Alerts**: Active alerts, notification history and email settings (see [Email Alerts](alerting.md))
 - **Autoscaling**: GPU instances, their cost and the provider registry (see [GPU Autoscaling](autoscaling.md))
 
@@ -199,8 +201,18 @@ example `inference.high`.
 | `runqy_queue_workers` | Gauge | Live workers (fresh heartbeat) listening on the queue. `0` when there is none |
 | `runqy_queue_unhealthy_workers` | Gauge | Of those, workers whose task process is down or degraded |
 | `runqy_workers` | Gauge | Live workers, all queues |
+| `runqy_queue_wait_seconds` | Gauge | Time recent tasks waited before a worker picked them (the last 200). Label `stat`: `mean`, `p50`, `p95` |
+| `runqy_queue_run_seconds` | Gauge | Run time of recent successful tasks (the last 100). Label `stat`: `mean`, `p50`, `p95` |
+| `runqy_queue_estimated_wait_seconds` | Gauge | [Estimated wait](wait-estimates.md) of a task enqueued now. No sample when it cannot be estimated |
+| `runqy_queue_arrivals_per_minute` | Gauge | Tasks enqueued per minute, over the last 10 minutes |
+| `runqy_queue_wait_estimate_error_seconds` | Gauge | Distance between the waits estimated at enqueue and the actual waits. Label `stat`: `mean` (estimated minus actual, negative when estimates are optimistic), `mean_abs`, `median_abs` |
 
 The `asynq_` prefix comes from the task queue library runqy is built on.
+
+!!! note "Version"
+    The queue timing metrics (`runqy_queue_wait_seconds` and the four after it) are available
+    from runqy v0.4.7 and need runqy worker v0.4.4 to have values. They summarise the most
+    recent tasks, not a time window: on a quiet queue they describe tasks that may be hours old.
 
 !!! note "Version"
     The `runqy_*` worker metrics are available from runqy v0.4.5. Before that version,

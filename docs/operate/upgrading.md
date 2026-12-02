@@ -122,12 +122,24 @@ In the other direction, runqy worker v0.4.x works with older servers, without co
 | Autoscaler failure reasons, machine logs, cross-queue Tasks pages | v0.4.3 | | |
 | Alert `resolve_after`, autoscaling `max_boot_failures` and `runqy autoscale resume` | v0.4.4 | | |
 | Worker metrics (`runqy_queue_workers`, `runqy_queue_unhealthy_workers`, `runqy_workers`) | v0.4.5 | | |
+| Exact position of a pending task in its sub-queue, `enqueued_at` | v0.4.7 | | 0.3.2 |
+| Wait estimates, task timings (start, run, end, worker, attempts), queue timings and their metrics | v0.4.7 | v0.4.4 | 0.3.2 |
+| `estimated_wait` alert rule and scale-up trigger | v0.4.7 | v0.4.4 | |
+| Cancelling a task that has not started (`POST /queue/{id}/cancel`, `client.cancel`) | v0.4.7 | | 0.3.2 |
 
 An empty cell means the feature does not depend on that component.
 
 ## Behaviour changes by server release
 
 Only changes that can affect an existing deployment are listed. The full notes are on the releases pages linked below.
+
+**v0.4.7**
+
+- `GET /queue/{id}`, `POST /queue/add` and `POST /queue/add-batch` return new keys (`timings`, `queue_position`). Existing keys are unchanged; a client that rejects unknown keys must be updated.
+- Workers can be upgraded later: see [Mixed versions](../guides/wait-estimates.md#mixed-versions) for what is available in the meantime.
+- Tasks are timestamped on the Redis server's clock instead of the runqy server's.
+- `runqy task cancel` and `POST /api/tasks/{id}/cancel` now really cancel a task that has not started (it is archived as cancelled) and answer `409` for a running or finished task. They used to answer `task cancelled` in every case without doing anything. Scripts that ignored the result are unaffected; scripts that relied on the success must handle the `409`.
+- In the dashboard, **Archive** on a pending, scheduled or retry task is replaced by **Cancel**. The task is archived as before, now with who cancelled it, and kept for its `ttl_archived`. The Cancel button of running tasks, which had no effect, is removed.
 
 **v0.4.5**
 
@@ -159,6 +171,11 @@ Only changes that can affect an existing deployment are listed. The full notes a
 - The local `runqy task enqueue` and the dashboard playground refuse unknown or disabled queues, as the API does.
 
 ## Behaviour changes by worker release
+
+**v0.4.4**
+
+- The worker records each task's start, run time, end and attempts on the task, and each queue's recent wait and run times. This adds a few fields to every task in Redis and two short lists per sub-queue.
+- A task returned to pending by a graceful shutdown or an immediate retry waits again from that moment: its `pending_timeout` is counted from there.
 
 **v0.4.2**
 

@@ -303,6 +303,7 @@ Deriving the object key from the caller's `request_id` has two benefits: the cal
 
 ## Next steps
 
+- [Position, wait and timings](wait-estimates.md): where a pending task stands, and how long each task waited and ran
 - [Task lifecycle: TTL, timeouts and retries](task-lifecycle.md)
 - [Enqueueing tasks](enqueueing-tasks.md)
 - [Python SDK reference](../reference/python-sdk.md)

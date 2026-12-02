@@ -93,6 +93,7 @@ if __name__ == "__main__":
 
     [Enqueueing tasks](guides/enqueueing-tasks.md) ·
     [Getting results](guides/result-delivery.md) ·
+    [Position, wait and timings](guides/wait-estimates.md) ·
     [Vaults](guides/vaults.md) ·
     [Deploying workers](guides/deploying-workers.md)
 

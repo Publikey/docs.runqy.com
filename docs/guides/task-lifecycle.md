@@ -24,6 +24,9 @@ the queue configuration and every task inherits them.
     `pending_timeout`, or is permanently failed ends up in `archived`. While it is being retried it
     sits in the `retry` state.
 
+    A task [cancelled](enqueueing-tasks.md#cancelling-a-task) before it ran is `archived` too, and
+    kept for `ttl_archived`. Its `timings.cancelled_by` tells it apart from a failure.
+
 ## How resolution works
 
 ```mermaid
